@@ -1,5 +1,7 @@
+using InventoryService.Data;
 using InventoryService.Models;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace InventoryService.Controllers;
 
@@ -7,16 +9,18 @@ namespace InventoryService.Controllers;
 [Route("api/products")]
 public class ProductsController : ControllerBase
 {
-    private static readonly List<Product> Products =
-    [
-        new Product { Id = 1, Name = "Keyboard", Price = 49.99m, Stock = 10 },
-        new Product { Id = 2, Name = "Mouse", Price = 19.99m, Stock = 25 },
-        new Product { Id = 3, Name = "Laptop", Price = 1200.00m, Stock = 5 }
-    ];
+    private readonly InventoryDbContext _dbContext;
+
+    public ProductsController(InventoryDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
 
     [HttpGet]
-    public ActionResult<List<Product>> GetProducts()
+    public async Task<ActionResult<List<Product>>> GetProducts()
     {
-        return Ok(Products);
+        var products = await _dbContext.Products.ToListAsync();
+
+        return Ok(products);
     }
 }
