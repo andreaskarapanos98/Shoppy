@@ -10,5 +10,17 @@ services:
     volumes:
       - inventory-data:/var/lib/postgresql
 
+  order-db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: shoppy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: orders
+    ports:
+      - "5434:5432"
+    volumes:
+      - order-data:/var/lib/postgresql
+
 volumes:
   inventory-data:
+  order-data:
