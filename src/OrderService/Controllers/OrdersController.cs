@@ -3,7 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using OrderService.Data;
 using OrderService.Models;
 using OrderService.Requests;
-using OrderService.Clients;
+using OrderService.Events;
+using OrderService.Messaging;
 
 namespace OrderService.Controllers;
 
@@ -12,12 +13,12 @@ namespace OrderService.Controllers;
 public class OrdersController : ControllerBase
 {
     private readonly OrderDbContext _dbContext;
-    private readonly InventoryClient _inventoryClient;
+    private readonly EventPublisher _eventPublisher;
 
-    public OrdersController(OrderDbContext dbContext, InventoryClient inventoryClient)
+    public OrdersController(OrderDbContext dbContext, EventPublisher eventPublisher)
     {
         _dbContext = dbContext;
-        _inventoryClient = inventoryClient;
+        _eventPublisher = eventPublisher;
     }
 
     [HttpGet("{id}")]
@@ -51,26 +52,12 @@ public class OrdersController : ControllerBase
         _dbContext.Orders.Add(order);
         await _dbContext.SaveChangesAsync();
 
-        var stockReserved = await ReserveStock(order);
-        order.Status = stockReserved ? OrderStatus.StockReserved : OrderStatus.Rejected;
-        await _dbContext.SaveChangesAsync();
+        var items = order.Items
+            .Select(i => new OrderCreatedItem(i.ProductId, i.Quantity))
+            .ToList();
+        await _eventPublisher.Publish(new OrderCreated(Guid.NewGuid(), order.Id, items));
 
         return CreatedAtAction(nameof(GetOrder), new { id = order.Id }, order);
-    }
-
-    private async Task<bool> ReserveStock(Order order)
-    {
-        foreach (var item in order.Items)
-        {
-            var reserved = await _inventoryClient.ReserveStock(item.ProductId, item.Quantity);
-
-            if (!reserved)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
 }
