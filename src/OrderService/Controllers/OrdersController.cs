@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OrderService.Data;
 using OrderService.Models;
 using OrderService.Requests;
+using OrderService.Clients;
 
 namespace OrderService.Controllers;
 
@@ -11,10 +12,12 @@ namespace OrderService.Controllers;
 public class OrdersController : ControllerBase
 {
     private readonly OrderDbContext _dbContext;
+    private readonly InventoryClient _inventoryClient;
 
-    public OrdersController(OrderDbContext dbContext)
+    public OrdersController(OrderDbContext dbContext, InventoryClient inventoryClient)
     {
         _dbContext = dbContext;
+        _inventoryClient = inventoryClient;
     }
 
     [HttpGet("{id}")]
@@ -48,6 +51,26 @@ public class OrdersController : ControllerBase
         _dbContext.Orders.Add(order);
         await _dbContext.SaveChangesAsync();
 
+        var stockReserved = await ReserveStock(order);
+        order.Status = stockReserved ? OrderStatus.StockReserved : OrderStatus.Rejected;
+        await _dbContext.SaveChangesAsync();
+
         return CreatedAtAction(nameof(GetOrder), new { id = order.Id }, order);
     }
+
+    private async Task<bool> ReserveStock(Order order)
+    {
+        foreach (var item in order.Items)
+        {
+            var reserved = await _inventoryClient.ReserveStock(item.ProductId, item.Quantity);
+
+            if (!reserved)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
 }
