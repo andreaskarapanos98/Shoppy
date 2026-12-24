@@ -8,15 +8,15 @@ using RabbitMQ.Client.Events;
 
 namespace OrderService.Messaging;
 
-public class InventoryResultConsumer : BackgroundService
+public class OrderStatusConsumer : BackgroundService
 {
     private const string ExchangeName = "shoppy.events";
-    private const string QueueName = "order.inventory-results";
+    private const string QueueName = "order.status-updates";
 
     private readonly IConnection _connection;
     private readonly IServiceScopeFactory _scopeFactory;
 
-    public InventoryResultConsumer(IConnection connection, IServiceScopeFactory scopeFactory)
+    public OrderStatusConsumer(IConnection connection, IServiceScopeFactory scopeFactory)
     {
         _connection = connection;
         _scopeFactory = scopeFactory;
@@ -29,20 +29,32 @@ public class InventoryResultConsumer : BackgroundService
         await channel.QueueDeclareAsync(QueueName, durable: true, exclusive: false, autoDelete: false);
         await channel.QueueBindAsync(QueueName, ExchangeName, routingKey: "InventoryReserved");
         await channel.QueueBindAsync(QueueName, ExchangeName, routingKey: "InventoryRejected");
+        await channel.QueueBindAsync(QueueName, ExchangeName, routingKey: "PaymentCompleted");
+        await channel.QueueBindAsync(QueueName, ExchangeName, routingKey: "PaymentFailed");
 
         var consumer = new AsyncEventingBasicConsumer(channel);
         consumer.ReceivedAsync += async (_, delivery) =>
         {
-            var result = JsonSerializer.Deserialize<InventoryResult>(delivery.Body.Span)!;
-            var newStatus = delivery.RoutingKey == "InventoryReserved"
-                ? OrderStatus.StockReserved
-                : OrderStatus.Rejected;
+            var update = JsonSerializer.Deserialize<OrderUpdate>(delivery.Body.Span)!;
+            var newStatus = GetNewStatus(delivery.RoutingKey);
 
-            await UpdateStatus(result.OrderId, newStatus);
+            await UpdateStatus(update.OrderId, newStatus);
             await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false);
         };
 
         await channel.BasicConsumeAsync(QueueName, autoAck: false, consumer);
+    }
+
+    private static OrderStatus GetNewStatus(string eventName)
+    {
+        return eventName switch
+        {
+            "InventoryReserved" => OrderStatus.StockReserved,
+            "InventoryRejected" => OrderStatus.Rejected,
+            "PaymentCompleted" => OrderStatus.Confirmed,
+            "PaymentFailed" => OrderStatus.Cancelled,
+            _ => throw new InvalidOperationException($"Unknown event: {eventName}")
+        };
     }
 
     private async Task UpdateStatus(int orderId, OrderStatus newStatus)

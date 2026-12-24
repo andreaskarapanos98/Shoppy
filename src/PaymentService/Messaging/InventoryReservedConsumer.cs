@@ -1,5 +1,6 @@
 using System.Text.Json;
 using PaymentService.Events;
+using PaymentService.Models;
 using PaymentService.Services;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
@@ -13,15 +14,18 @@ public class InventoryReservedConsumer : BackgroundService
 
     private readonly IConnection _connection;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly EventPublisher _eventPublisher;
     private readonly ILogger<InventoryReservedConsumer> _logger;
 
     public InventoryReservedConsumer(
         IConnection connection,
         IServiceScopeFactory scopeFactory,
+        EventPublisher eventPublisher,
         ILogger<InventoryReservedConsumer> logger)
     {
         _connection = connection;
         _scopeFactory = scopeFactory;
+        _eventPublisher = eventPublisher;
         _logger = logger;
     }
 
@@ -52,5 +56,14 @@ public class InventoryReservedConsumer : BackgroundService
 
         _logger.LogInformation(
             "Order {OrderId}: payment of {Amount} {Status}", payment.OrderId, payment.Amount, payment.Status);
+
+        if (payment.Status == PaymentStatus.Completed)
+        {
+            await _eventPublisher.Publish(new PaymentCompleted(Guid.NewGuid(), payment.OrderId));
+        }
+        else
+        {
+            await _eventPublisher.Publish(new PaymentFailed(Guid.NewGuid(), payment.OrderId, "Payment was declined."));
+        }
     }
 }

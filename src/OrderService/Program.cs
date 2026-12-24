@@ -13,7 +13,7 @@ builder.Services.AddOpenApi();
 
 var connectionString = builder.Configuration.GetConnectionString("OrderDb");
 builder.Services.AddDbContext<OrderDbContext>(options => options.UseNpgsql(connectionString));
-builder.Services.AddHostedService<InventoryResultConsumer>();
+builder.Services.AddHostedService<OrderStatusConsumer>();
 
 var connectionFactory = new ConnectionFactory
 {
