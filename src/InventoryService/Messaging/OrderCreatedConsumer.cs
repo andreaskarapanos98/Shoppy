@@ -55,8 +55,8 @@ public class OrderCreatedConsumer : BackgroundService
 
         if (result.IsReserved)
         {
-            _logger.LogInformation("Order {OrderId}: stock reserved", order.OrderId);
-            await _eventPublisher.Publish(new InventoryReserved(Guid.NewGuid(), order.OrderId));
+            _logger.LogInformation("Order {OrderId}: stock reserved, total {Total}", order.OrderId, result.Total);
+            await _eventPublisher.Publish(new InventoryReserved(Guid.NewGuid(), order.OrderId, result.Total));
         }
         else
         {

@@ -28,12 +28,13 @@ public class StockService
             {
                 await transaction.RollbackAsync();
                 var reason = await GetRejectionReason(item.ProductId);
-                return new ReservationResult(false, reason);
+                return new ReservationResult(false, 0, reason);
             }
         }
 
+        var total = await GetTotal(items);
         await transaction.CommitAsync();
-        return new ReservationResult(true, "");
+        return new ReservationResult(true, total, "");
     }
 
     private async Task<string> GetRejectionReason(int productId)
@@ -44,4 +45,22 @@ public class StockService
             ? $"Not enough stock for product {productId}."
             : $"Product {productId} does not exist.";
     }
+
+    private async Task<decimal> GetTotal(List<OrderCreatedItem> items)
+    {
+        var total = 0m;
+
+        foreach (var item in items)
+        {
+            var price = await _dbContext.Products
+                .Where(p => p.Id == item.ProductId)
+                .Select(p => p.Price)
+                .SingleAsync();
+
+            total += price * item.Quantity;
+        }
+
+        return total;
+    }
+
 }
