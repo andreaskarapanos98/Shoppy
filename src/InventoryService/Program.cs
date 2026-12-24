@@ -1,5 +1,8 @@
 using InventoryService.Data;
 using Microsoft.EntityFrameworkCore;
+using InventoryService.Messaging;
+using InventoryService.Services;
+using RabbitMQ.Client;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -8,6 +11,19 @@ builder.Services.AddOpenApi();
 
 var connectionString = builder.Configuration.GetConnectionString("InventoryDb");
 builder.Services.AddDbContext<InventoryDbContext>(options => options.UseNpgsql(connectionString));
+
+builder.Services.AddScoped<StockService>();
+
+var connectionFactory = new ConnectionFactory
+{
+    HostName = builder.Configuration["RabbitMq:Host"]!,
+    UserName = builder.Configuration["RabbitMq:Username"]!,
+    Password = builder.Configuration["RabbitMq:Password"]!
+};
+
+var rabbitMqConnection = await connectionFactory.CreateConnectionAsync();
+builder.Services.AddSingleton(rabbitMqConnection);
+builder.Services.AddHostedService<OrderCreatedConsumer>();
 
 var app = builder.Build();
 
