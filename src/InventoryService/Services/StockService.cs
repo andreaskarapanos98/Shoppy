@@ -13,7 +13,7 @@ public class StockService
         _dbContext = dbContext;
     }
 
-    public async Task<bool> ReserveStock(List<OrderCreatedItem> items)
+    public async Task<ReservationResult> ReserveStock(List<OrderCreatedItem> items)
     {
         await using var transaction = await _dbContext.Database.BeginTransactionAsync();
 
@@ -27,11 +27,21 @@ public class StockService
             if (updatedRows == 0)
             {
                 await transaction.RollbackAsync();
-                return false;
+                var reason = await GetRejectionReason(item.ProductId);
+                return new ReservationResult(false, reason);
             }
         }
 
         await transaction.CommitAsync();
-        return true;
+        return new ReservationResult(true, "");
+    }
+
+    private async Task<string> GetRejectionReason(int productId)
+    {
+        var productExists = await _dbContext.Products.AnyAsync(p => p.Id == productId);
+
+        return productExists
+            ? $"Not enough stock for product {productId}."
+            : $"Product {productId} does not exist.";
     }
 }

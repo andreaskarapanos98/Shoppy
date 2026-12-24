@@ -23,6 +23,7 @@ var connectionFactory = new ConnectionFactory
 
 var rabbitMqConnection = await connectionFactory.CreateConnectionAsync();
 builder.Services.AddSingleton(rabbitMqConnection);
+builder.Services.AddSingleton<EventPublisher>();
 builder.Services.AddHostedService<OrderCreatedConsumer>();
 
 var app = builder.Build();

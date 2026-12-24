@@ -13,15 +13,18 @@ public class OrderCreatedConsumer : BackgroundService
 
     private readonly IConnection _connection;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly EventPublisher _eventPublisher;
     private readonly ILogger<OrderCreatedConsumer> _logger;
 
     public OrderCreatedConsumer(
         IConnection connection,
         IServiceScopeFactory scopeFactory,
+        EventPublisher eventPublisher,
         ILogger<OrderCreatedConsumer> logger)
     {
         _connection = connection;
         _scopeFactory = scopeFactory;
+        _eventPublisher = eventPublisher;
         _logger = logger;
     }
 
@@ -48,15 +51,17 @@ public class OrderCreatedConsumer : BackgroundService
         using var scope = _scopeFactory.CreateScope();
         var stockService = scope.ServiceProvider.GetRequiredService<StockService>();
 
-        var reserved = await stockService.ReserveStock(order.Items);
+        var result = await stockService.ReserveStock(order.Items);
 
-        if (reserved)
+        if (result.IsReserved)
         {
             _logger.LogInformation("Order {OrderId}: stock reserved", order.OrderId);
+            await _eventPublisher.Publish(new InventoryReserved(Guid.NewGuid(), order.OrderId));
         }
         else
         {
-            _logger.LogInformation("Order {OrderId}: not enough stock", order.OrderId);
+            _logger.LogInformation("Order {OrderId}: rejected. {Reason}", order.OrderId, result.Reason);
+            await _eventPublisher.Publish(new InventoryRejected(Guid.NewGuid(), order.OrderId, result.Reason));
         }
     }
 }
