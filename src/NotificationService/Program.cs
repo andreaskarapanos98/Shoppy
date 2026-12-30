@@ -1,7 +1,12 @@
 using NotificationService.Messaging;
 using RabbitMQ.Client;
+using Microsoft.EntityFrameworkCore;
+using NotificationService.Data;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var connectionString = builder.Configuration.GetConnectionString("NotificationDb");
+builder.Services.AddDbContext<NotificationDbContext>(options => options.UseNpgsql(connectionString));
 
 var connectionFactory = new ConnectionFactory
 {

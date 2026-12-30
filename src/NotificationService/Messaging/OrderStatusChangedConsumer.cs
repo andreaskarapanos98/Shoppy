@@ -2,6 +2,8 @@ using System.Text.Json;
 using NotificationService.Events;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
+using NotificationService.Data;
+using NotificationService.Models;
 
 namespace NotificationService.Messaging;
 
@@ -11,11 +13,13 @@ public class OrderStatusChangedConsumer : BackgroundService
     private const string QueueName = "notification.order-status-changed";
 
     private readonly IConnection _connection;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<OrderStatusChangedConsumer> _logger;
 
-    public OrderStatusChangedConsumer(IConnection connection, ILogger<OrderStatusChangedConsumer> logger)
+    public OrderStatusChangedConsumer(IConnection connection, IServiceScopeFactory scopeFactory, ILogger<OrderStatusChangedConsumer> logger)
     {
         _connection = connection;
+        _scopeFactory = scopeFactory;
         _logger = logger;
     }
 
@@ -30,19 +34,37 @@ public class OrderStatusChangedConsumer : BackgroundService
         consumer.ReceivedAsync += async (_, delivery) =>
         {
             var order = JsonSerializer.Deserialize<OrderStatusChanged>(delivery.Body.Span)!;
-            SendEmail(order);
+            await HandleStatusChange(order);
             await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false);
         };
 
         await channel.BasicConsumeAsync(QueueName, autoAck: false, consumer);
     }
 
-    private void SendEmail(OrderStatusChanged order)
+    private async Task HandleStatusChange(OrderStatusChanged order)
     {
-        var message = GetMessage(order.Status);
+        var notification = new Notification
+        {
+            OrderId = order.OrderId,
+            CustomerEmail = order.CustomerEmail,
+            Message = GetMessage(order.Status),
+            SentAt = DateTime.UtcNow
+        };
 
+        SendEmail(notification);
+
+        using var scope = _scopeFactory.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<NotificationDbContext>();
+
+        dbContext.Notifications.Add(notification);
+        await dbContext.SaveChangesAsync();
+    }
+
+    private void SendEmail(Notification notification)
+    {
         _logger.LogInformation(
-            "Email to {CustomerEmail}: order {OrderId}. {Message}", order.CustomerEmail, order.OrderId, message);
+            "Email to {CustomerEmail}: order {OrderId}. {Message}",
+            notification.CustomerEmail, notification.OrderId, notification.Message);
     }
 
     private static string GetMessage(string status)

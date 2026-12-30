@@ -32,6 +32,17 @@ services:
     volumes:
       - payment-data:/var/lib/postgresql
 
+  notification-db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: shoppy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: notifications
+    ports:
+      - "5436:5432"
+    volumes:
+      - notificaiton-data:/var/lib/postgresql
+
   rabbitmq:
     image: rabbitmq:4-management
     hostname: rabbitmq
@@ -48,4 +59,5 @@ volumes:
   inventory-data:
   order-data:
   payment-data:
+  notificaiton-data:
   rabbitmq-data:
