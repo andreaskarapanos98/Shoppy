@@ -15,11 +15,13 @@ public class OrderStatusConsumer : BackgroundService
 
     private readonly IConnection _connection;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly EventPublisher _eventPublisher;
 
-    public OrderStatusConsumer(IConnection connection, IServiceScopeFactory scopeFactory)
+    public OrderStatusConsumer(IConnection connection, IServiceScopeFactory scopeFactory, EventPublisher eventPublisher)
     {
         _connection = connection;
         _scopeFactory = scopeFactory;
+        _eventPublisher = eventPublisher;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -62,9 +64,11 @@ public class OrderStatusConsumer : BackgroundService
         using var scope = _scopeFactory.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<OrderDbContext>();
 
-        await dbContext.Orders
-            .Where(o => o.Id == orderId)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(o => o.Status, newStatus));
+        var order = await dbContext.Orders.SingleAsync(o => o.Id == orderId);
+        order.Status = newStatus;
+        await dbContext.SaveChangesAsync();
+
+        await _eventPublisher.Publish(new OrderStatusChanged(
+            Guid.NewGuid(), order.Id, order.CustomerEmail, order.Status.ToString()));
     }
 }
