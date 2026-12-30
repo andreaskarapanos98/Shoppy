@@ -16,5 +16,9 @@ public class PaymentDbContext : DbContext
         modelBuilder.Entity<Payment>()
             .Property(o => o.Status)
             .HasConversion<string>();
+        
+        modelBuilder.Entity<Payment>()
+            .HasIndex(p => p.OrderId)
+            .IsUnique();
     }
 }

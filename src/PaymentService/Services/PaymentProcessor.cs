@@ -1,5 +1,6 @@
 using PaymentService.Data;
 using PaymentService.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace PaymentService.Services;
 
@@ -16,6 +17,13 @@ public class PaymentProcessor
 
     public async Task<Payment> ProcessPayment(int orderId, decimal amount)
     {
+        var existingPayment = await _dbContext.Payments.SingleOrDefaultAsync(p => p.OrderId == orderId);
+
+        if (existingPayment is not null)
+        {
+            return existingPayment;
+        }
+
         var payment = new Payment
         {
             OrderId = orderId,

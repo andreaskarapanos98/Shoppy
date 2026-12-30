@@ -45,6 +45,9 @@ namespace PaymentService.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrderId")
+                        .IsUnique();
+
                     b.ToTable("Payments");
                 });
 #pragma warning restore 612, 618
