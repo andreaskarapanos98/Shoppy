@@ -51,7 +51,7 @@ public class OrderCreatedConsumer : BackgroundService
         using var scope = _scopeFactory.CreateScope();
         var stockService = scope.ServiceProvider.GetRequiredService<StockService>();
 
-        var result = await stockService.ReserveStock(order.Items);
+        var result = await stockService.ReserveStock(order.OrderId, order.Items);
 
         if (result.IsReserved)
         {

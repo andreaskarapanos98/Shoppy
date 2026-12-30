@@ -25,6 +25,7 @@ var rabbitMqConnection = await connectionFactory.CreateConnectionAsync();
 builder.Services.AddSingleton(rabbitMqConnection);
 builder.Services.AddSingleton<EventPublisher>();
 builder.Services.AddHostedService<OrderCreatedConsumer>();
+builder.Services.AddHostedService<PaymentFailedConsumer>();
 
 var app = builder.Build();
 
