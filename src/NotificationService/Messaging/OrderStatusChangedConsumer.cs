@@ -4,6 +4,7 @@ using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using NotificationService.Data;
 using NotificationService.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace NotificationService.Messaging;
 
@@ -43,18 +44,29 @@ public class OrderStatusChangedConsumer : BackgroundService
 
     private async Task HandleStatusChange(OrderStatusChanged order)
     {
+        using var scope = _scopeFactory.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<NotificationDbContext>();
+
+        var alreadySent = await dbContext.Notifications
+            .AnyAsync(n => n.OrderId == order.OrderId && n.Status == order.Status);
+
+        if (alreadySent)
+        {
+            _logger.LogInformation(
+                "Order {OrderId}: {Status} email was already sent, skipping...", order.OrderId, order.Status);
+            return;
+        }
+
         var notification = new Notification
         {
             OrderId = order.OrderId,
             CustomerEmail = order.CustomerEmail,
+            Status = order.Status,
             Message = GetMessage(order.Status),
             SentAt = DateTime.UtcNow
         };
 
         SendEmail(notification);
-
-        using var scope = _scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<NotificationDbContext>();
 
         dbContext.Notifications.Add(notification);
         await dbContext.SaveChangesAsync();

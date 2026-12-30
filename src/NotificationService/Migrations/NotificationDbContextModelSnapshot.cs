@@ -44,7 +44,14 @@ namespace NotificationService.Migrations
                     b.Property<DateTime>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "Status")
+                        .IsUnique();
 
                     b.ToTable("Notifications");
                 });

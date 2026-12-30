@@ -10,4 +10,10 @@ public class NotificationDbContext : DbContext
     }
 
     public DbSet<Notification> Notifications => Set<Notification>();
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Notification>()
+            .HasIndex(n => new { n.OrderId, n.Status })
+            .IsUnique();
+    }
 }
