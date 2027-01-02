@@ -2,49 +2,31 @@ using System.Text.Json;
 using InventoryService.Events;
 using InventoryService.Services;
 using RabbitMQ.Client;
-using RabbitMQ.Client.Events;
+using Shoppy.Messaging;
 
 namespace InventoryService.Messaging;
 
-public class PaymentFailedConsumer : BackgroundService
+public class PaymentFailedConsumer : EventConsumer
 {
-    private const string ExchangeName = "shoppy.events";
-    private const string QueueName = "inventory.payment-failed";
-
-    private readonly IConnection _connection;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<PaymentFailedConsumer> _logger;
 
     public PaymentFailedConsumer(
         IConnection connection,
         IServiceScopeFactory scopeFactory,
-        ILogger<PaymentFailedConsumer> logger)
+        ILogger<PaymentFailedConsumer> logger) : base(connection, logger)
     {
-        _connection = connection;
         _scopeFactory = scopeFactory;
         _logger = logger;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override string QueueName => "inventory.payment-failed";
+    protected override string[] EventNames => [nameof(PaymentFailed)];
+
+    protected override async Task Handle(string eventName, ReadOnlyMemory<byte> body)
     {
-        var channel = await _connection.CreateChannelAsync();
-        await channel.ExchangeDeclareAsync(ExchangeName, ExchangeType.Direct, durable: true);
-        await channel.QueueDeclareAsync(QueueName, durable: true, exclusive: false, autoDelete: false);
-        await channel.QueueBindAsync(QueueName, ExchangeName, routingKey: nameof(PaymentFailed));
+        var payment = JsonSerializer.Deserialize<PaymentFailed>(body.Span)!;
 
-        var consumer = new AsyncEventingBasicConsumer(channel);
-        consumer.ReceivedAsync += async (_, delivery) =>
-        {
-            var payment = JsonSerializer.Deserialize<PaymentFailed>(delivery.Body.Span)!;
-            await HandlePaymentFailed(payment);
-            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false);
-        };
-
-        await channel.BasicConsumeAsync(QueueName, autoAck: false, consumer);
-    }
-
-    private async Task HandlePaymentFailed(PaymentFailed payment)
-    {
         using var scope = _scopeFactory.CreateScope();
         var stockService = scope.ServiceProvider.GetRequiredService<StockService>();
 
