@@ -1,0 +1,35 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: #1f2933;
+  background: #f5f7fa;
+}
+
+main {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+.products {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.products li {
+  padding: 1rem;
+  background: white;
+  border: 1px solid #d9e2ec;
+  border-radius: 8px;
+}
+
+.products h2 {
+  margin-top: 0;
+}
+
+.error {
+  color: #b42318;
+}
