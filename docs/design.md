@@ -50,12 +50,10 @@ flowchart TD
     UI[React frontend] --> GW[API Gateway]
     GW --> O[Order Service]
     GW --> I[Inventory Service]
-    GW --> P[Payment Service]
-    GW --> N[Notification Service]
     O --- ODB[(Order DB)]
     I --- IDB[(Inventory DB)]
-    P --- PDB[(Payment DB)]
-    N --- NDB[(Notification DB)]
+    P[Payment Service] --- PDB[(Payment DB)]
+    N[Notification Service] --- NDB[(Notification DB)]
     O <--> MQ{{RabbitMQ}}
     I <--> MQ
     P <--> MQ
@@ -76,8 +74,8 @@ in the past tense.
 | `PaymentFailed` | Payment | Order, Inventory | Order id, reason |
 | `OrderStatusChanged` | Order | Notification | Order id, customer email, new status |
 
-Every event also has a unique event id, so a service can recognise and skip a
-message it has already processed.
+An event can arrive more than once. Each service recognises a repeat by the order
+id, and Notification also uses the status.
 
 ## When everything works
 
@@ -107,7 +105,7 @@ drawing to keep it readable.
 | Not enough stock | Inventory sends `InventoryRejected`. The order becomes `Rejected`. |
 | Payment fails | Payment sends `PaymentFailed`. The order becomes `Cancelled` and Inventory releases the stock. |
 | Inventory is down | The message waits in RabbitMQ. The order stays `Pending` until Inventory returns. |
-| A message arrives twice | The service sees the known event id and skips it. |
+| A message arrives twice | The service recognises the order and does not repeat the work. |
 | A message keeps failing | After a few retries it moves to a separate queue for inspection. |
 
 To make failures easy to demonstrate, payments above 1000 always fail.
@@ -144,12 +142,15 @@ prices over REST would stop orders whenever Inventory is down.
 **One repository.** All services live together so the project is easy to run and
 review. Larger companies often use a repository per service.
 
-## Known limitation
+**How new orders are never lost: the outbox pattern.** The Order Service saves
+`OrderCreated` in the same transaction as the order. A background worker then
+sends it to RabbitMQ. After a crash an event may be sent twice, but it is not
+lost. The other services do not need an outbox: they publish while handling a
+message, and RabbitMQ delivers that message again if they crash.
 
-A service saves to its database and then sends an event. If it crashes between
-those two steps, the event is lost. The usual solution is called the outbox
-pattern. We discuss it in stage 3 and add it only if it is still worth the extra
-code.
+**What is shared between services: only technical code.** `Shoppy.Messaging`
+publishes events, retries failed messages and moves them to a dead-letter queue.
+Each service keeps its own copy of the events it uses.
 
 ## Stages
 
