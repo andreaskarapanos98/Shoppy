@@ -15,6 +15,7 @@ builder.Services.AddOpenApi();
 var connectionString = builder.Configuration.GetConnectionString("OrderDb");
 builder.Services.AddDbContext<OrderDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddHostedService<OrderStatusConsumer>();
+builder.Services.AddHostedService<OutboxSender>();
 
 var connectionFactory = new ConnectionFactory
 {

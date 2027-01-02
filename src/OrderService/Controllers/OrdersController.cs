@@ -4,7 +4,6 @@ using OrderService.Data;
 using OrderService.Models;
 using OrderService.Requests;
 using OrderService.Events;
-using Shoppy.Messaging;
 using System.Text.Json;
 
 namespace OrderService.Controllers;
@@ -14,12 +13,10 @@ namespace OrderService.Controllers;
 public class OrdersController : ControllerBase
 {
     private readonly OrderDbContext _dbContext;
-    private readonly EventPublisher _eventPublisher;
 
-    public OrdersController(OrderDbContext dbContext, EventPublisher eventPublisher)
+    public OrdersController(OrderDbContext dbContext)
     {
         _dbContext = dbContext;
-        _eventPublisher = eventPublisher;
     }
 
     [HttpGet("{id}")]
@@ -68,8 +65,6 @@ public class OrdersController : ControllerBase
         await _dbContext.SaveChangesAsync();
 
         await transaction.CommitAsync();
-
-        await _eventPublisher.Publish(orderCreated);
 
         return CreatedAtAction(nameof(GetOrder), new { id = order.Id }, order);
     }
