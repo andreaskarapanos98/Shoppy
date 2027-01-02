@@ -11,7 +11,9 @@ public class InventoryReservedConsumer : BackgroundService
 {
     private const string ExchangeName = "shoppy.events";
     private const string QueueName = "payment.inventory-reserved";
-
+    private const string DeadLetterQueueName = "payment.inventory-reserved.dead";
+    private const int MaximumAttempts = 3;
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
     private readonly IConnection _connection;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly EventPublisher _eventPublisher;
@@ -33,18 +35,54 @@ public class InventoryReservedConsumer : BackgroundService
     {
         var channel = await _connection.CreateChannelAsync();
         await channel.ExchangeDeclareAsync(ExchangeName, ExchangeType.Direct, durable: true);
-        await channel.QueueDeclareAsync(QueueName, durable: true, exclusive: false, autoDelete: false);
+        await channel.QueueDeclareAsync(DeadLetterQueueName, durable: true, exclusive: false, autoDelete: false);
+
+        var deadLetterSettings = new Dictionary<string, object?>
+        {
+            ["x-dead-letter-exchange"] = "",
+            ["x-dead-letter-routing-key"] = DeadLetterQueueName
+        };
+        await channel.QueueDeclareAsync(
+            QueueName, durable: true, exclusive: false, autoDelete: false, deadLetterSettings);
         await channel.QueueBindAsync(QueueName, ExchangeName, routingKey: nameof(InventoryReserved));
 
         var consumer = new AsyncEventingBasicConsumer(channel);
         consumer.ReceivedAsync += async (_, delivery) =>
         {
-            var reservation = JsonSerializer.Deserialize<InventoryReserved>(delivery.Body.Span)!;
-            await HandleReservation(reservation);
-            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false);
+            var isHandled = await TryHandle(delivery.Body);
+
+            if (isHandled)
+            {
+                await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false);
+            }
+            else
+            {
+                await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false);
+            }
         };
 
         await channel.BasicConsumeAsync(QueueName, autoAck: false, consumer);
+    }
+
+    private async Task<bool> TryHandle(ReadOnlyMemory<byte> body)
+    {
+        for (var attempt = 1; attempt <= MaximumAttempts; attempt++)
+        {
+            try
+            {
+                var reservation = JsonSerializer.Deserialize<InventoryReserved>(body.Span)!;
+                await HandleReservation(reservation);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(
+                    exception, "Attempt {Attempt} of {MaximumAttempts} failed", attempt, MaximumAttempts);
+                await Task.Delay(RetryDelay);
+            }
+        }
+
+        return false;
     }
 
     private async Task HandleReservation(InventoryReserved reservation)
