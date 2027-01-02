@@ -3,6 +3,9 @@ import type { Product } from './Product'
 
 function App() {
   const [products, setProducts] = useState<Product[]>([])
+  const [email, setEmail] = useState('')
+  const [isOrdering, setIsOrdering] = useState(false)
+  const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -23,9 +26,49 @@ function App() {
     loadProducts()
   }, [])
 
+    async function buy(product: Product) {
+    setIsOrdering(true)
+    setMessage('')
+    setError('')
+
+    try {
+      const response = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerEmail: email,
+          items: [{ productId: product.id, quantity: 1 }],
+        }),
+      })
+
+      if (response.status === 400) {
+        setError('Please check your email address.')
+        return
+      }
+
+      if (!response.ok) {
+        throw new Error(`The server answered ${response.status}`)
+      }
+
+      const order = await response.json()
+      setMessage(`Thank you! We received your order number ${order.id}.`)
+    } catch {
+      setError('We could not place your order. Please try again later.')
+    } finally {
+      setIsOrdering(false)
+    }
+  }
+
   return (
     <main>
       <h1>Shoppy</h1>
+
+      <label>
+        Your email
+        <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+      </label>
+
+      {message && <p className="message">{message}</p>}
 
       {error && <p className="error">{error}</p>}
 
@@ -35,6 +78,9 @@ function App() {
             <h2>{product.name}</h2>
             <p>€{product.price.toFixed(2)}</p>
             <p>{product.stock} in stock</p>
+            <button disabled={isOrdering} onClick={() => buy(product)}>
+              Buy
+            </button>
           </li>
         ))}
       </ul>

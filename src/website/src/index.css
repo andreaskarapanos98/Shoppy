@@ -33,3 +33,29 @@ main {
 .error {
   color: #b42318;
 }
+
+.message {
+  color: #1b7f4b;
+}
+
+input {
+  display: block;
+  width: 250px;
+  margin-top: 0.25rem;
+  padding: 0.5rem;
+  font: inherit;
+}
+
+button {
+  padding: 0.5rem 1.5rem;
+  font: inherit;
+  color: white;
+  background: #2456a6;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button:disabled {
+  background: #9aa5b1;
+}
