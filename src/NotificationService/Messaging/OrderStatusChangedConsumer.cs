@@ -1,49 +1,34 @@
 using System.Text.Json;
-using NotificationService.Events;
-using RabbitMQ.Client;
-using RabbitMQ.Client.Events;
-using NotificationService.Data;
-using NotificationService.Models;
 using Microsoft.EntityFrameworkCore;
+using NotificationService.Data;
+using NotificationService.Events;
+using NotificationService.Models;
+using RabbitMQ.Client;
+using Shoppy.Messaging;
 
 namespace NotificationService.Messaging;
 
-public class OrderStatusChangedConsumer : BackgroundService
+public class OrderStatusChangedConsumer : EventConsumer
 {
-    private const string ExchangeName = "shoppy.events";
-    private const string QueueName = "notification.order-status-changed";
-
-    private readonly IConnection _connection;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<OrderStatusChangedConsumer> _logger;
 
-    public OrderStatusChangedConsumer(IConnection connection, IServiceScopeFactory scopeFactory, ILogger<OrderStatusChangedConsumer> logger)
+    public OrderStatusChangedConsumer(
+        IConnection connection,
+        IServiceScopeFactory scopeFactory,
+        ILogger<OrderStatusChangedConsumer> logger) : base(connection, logger)
     {
-        _connection = connection;
         _scopeFactory = scopeFactory;
         _logger = logger;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override string QueueName => "notification.order-status-changed";
+    protected override string[] EventNames => [nameof(OrderStatusChanged)];
+
+    protected override async Task Handle(string eventName, ReadOnlyMemory<byte> body)
     {
-        var channel = await _connection.CreateChannelAsync();
-        await channel.ExchangeDeclareAsync(ExchangeName, ExchangeType.Direct, durable: true);
-        await channel.QueueDeclareAsync(QueueName, durable: true, exclusive: false, autoDelete: false);
-        await channel.QueueBindAsync(QueueName, ExchangeName, routingKey: nameof(OrderStatusChanged));
+        var order = JsonSerializer.Deserialize<OrderStatusChanged>(body.Span)!;
 
-        var consumer = new AsyncEventingBasicConsumer(channel);
-        consumer.ReceivedAsync += async (_, delivery) =>
-        {
-            var order = JsonSerializer.Deserialize<OrderStatusChanged>(delivery.Body.Span)!;
-            await HandleStatusChange(order);
-            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false);
-        };
-
-        await channel.BasicConsumeAsync(QueueName, autoAck: false, consumer);
-    }
-
-    private async Task HandleStatusChange(OrderStatusChanged order)
-    {
         using var scope = _scopeFactory.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<NotificationDbContext>();
 

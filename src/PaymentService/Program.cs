@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using PaymentService.Messaging;
 using PaymentService.Services;
 using RabbitMQ.Client;
+using Shoppy.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
