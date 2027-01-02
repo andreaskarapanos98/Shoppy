@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { Product } from './Product'
+import OrderStatus from './OrderStatus'
 
 function App() {
   const [products, setProducts] = useState<Product[]>([])
   const [email, setEmail] = useState('')
   const [isOrdering, setIsOrdering] = useState(false)
-  const [message, setMessage] = useState('')
+  const [orderId, setOrderId] = useState<number | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -28,7 +29,7 @@ function App() {
 
     async function buy(product: Product) {
     setIsOrdering(true)
-    setMessage('')
+    setOrderId(null)
     setError('')
 
     try {
@@ -51,7 +52,7 @@ function App() {
       }
 
       const order = await response.json()
-      setMessage(`Thank you! We received your order number ${order.id}.`)
+      setOrderId(order.id)
     } catch {
       setError('We could not place your order. Please try again later.')
     } finally {
@@ -68,7 +69,7 @@ function App() {
         <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
       </label>
 
-      {message && <p className="message">{message}</p>}
+      {orderId && <OrderStatus key={orderId} orderId={orderId} />}
 
       {error && <p className="error">{error}</p>}
 

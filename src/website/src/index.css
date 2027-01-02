@@ -34,7 +34,7 @@ main {
   color: #b42318;
 }
 
-.message {
+.status {
   color: #1b7f4b;
 }
 
@@ -58,4 +58,9 @@ button {
 
 button:disabled {
   background: #9aa5b1;
+}
+
+.Rejected,
+.Cancelled {
+  color: #b42318;
 }
