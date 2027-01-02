@@ -4,49 +4,33 @@ using OrderService.Data;
 using OrderService.Events;
 using OrderService.Models;
 using RabbitMQ.Client;
-using RabbitMQ.Client.Events;
+using Shoppy.Messaging;
 
 namespace OrderService.Messaging;
 
-public class OrderStatusConsumer : BackgroundService
+public class OrderStatusConsumer : EventConsumer
 {
-    private const string ExchangeName = "shoppy.events";
-    private const string QueueName = "order.status-updates";
-
-    private readonly IConnection _connection;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly EventPublisher _eventPublisher;
     private readonly ILogger<OrderStatusConsumer> _logger;
 
-    public OrderStatusConsumer(IConnection connection, IServiceScopeFactory scopeFactory, EventPublisher eventPublisher, ILogger<OrderStatusConsumer> logger)
+    public OrderStatusConsumer(IConnection connection, IServiceScopeFactory scopeFactory, EventPublisher eventPublisher, ILogger<OrderStatusConsumer> logger) : base(connection, logger)
     {
-        _connection = connection;
         _scopeFactory = scopeFactory;
         _eventPublisher = eventPublisher;
         _logger = logger;
     }
+    protected override string QueueName => "order.status-updates";
+    protected override string[] EventNames =>
+        ["InventoryReserved", "InventoryRejected", "PaymentCompleted", "PaymentFailed"];
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+
+    protected override async Task Handle(string eventName, ReadOnlyMemory<byte> body)
     {
-        var channel = await _connection.CreateChannelAsync();
-        await channel.ExchangeDeclareAsync(ExchangeName, ExchangeType.Direct, durable: true);
-        await channel.QueueDeclareAsync(QueueName, durable: true, exclusive: false, autoDelete: false);
-        await channel.QueueBindAsync(QueueName, ExchangeName, routingKey: "InventoryReserved");
-        await channel.QueueBindAsync(QueueName, ExchangeName, routingKey: "InventoryRejected");
-        await channel.QueueBindAsync(QueueName, ExchangeName, routingKey: "PaymentCompleted");
-        await channel.QueueBindAsync(QueueName, ExchangeName, routingKey: "PaymentFailed");
+        var update = JsonSerializer.Deserialize<OrderUpdate>(body.Span)!;
+        var newStatus = GetNewStatus(eventName);
 
-        var consumer = new AsyncEventingBasicConsumer(channel);
-        consumer.ReceivedAsync += async (_, delivery) =>
-        {
-            var update = JsonSerializer.Deserialize<OrderUpdate>(delivery.Body.Span)!;
-            var newStatus = GetNewStatus(delivery.RoutingKey);
-
-            await UpdateStatus(update.OrderId, newStatus);
-            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false);
-        };
-
-        await channel.BasicConsumeAsync(QueueName, autoAck: false, consumer);
+        await UpdateStatus(update.OrderId, newStatus);
     }
 
     private static OrderStatus GetNewStatus(string eventName)

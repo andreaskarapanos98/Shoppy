@@ -4,7 +4,7 @@ using OrderService.Data;
 using OrderService.Models;
 using OrderService.Requests;
 using OrderService.Events;
-using OrderService.Messaging;
+using Shoppy.Messaging;
 
 namespace OrderService.Controllers;
 
