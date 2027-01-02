@@ -16,6 +16,13 @@ public class StockService
 
     public async Task<ReservationResult> ReserveStock(int orderId, List<OrderCreatedItem> items)
     {
+        var handledOrder = await _dbContext.HandledOrders.SingleOrDefaultAsync(o => o.OrderId == orderId);
+
+        if (handledOrder is not null)
+        {
+            return new ReservationResult(handledOrder.IsReserved, handledOrder.Total, handledOrder.Reason);
+        }
+
         await using var transaction = await _dbContext.Database.BeginTransactionAsync();
 
         foreach (var item in items)
@@ -29,21 +36,21 @@ public class StockService
             {
                 await transaction.RollbackAsync();
                 var reason = await GetRejectionReason(item.ProductId);
-                return new ReservationResult(false, 0, reason);
+                return await SaveResult(orderId, new ReservationResult(false, 0, reason));
             }
-
-            _dbContext.Reservations.Add(new Reservation
-            {
-                OrderId = orderId,
-                ProductId = item.ProductId,
-                Quantity = item.Quantity
-            });
         }
 
+        _dbContext.Reservations.AddRange(items.Select(item => new Reservation
+        {
+            OrderId = orderId,
+            ProductId = item.ProductId,
+            Quantity = item.Quantity
+        }));
+
         var total = await GetTotal(items);
-        await _dbContext.SaveChangesAsync();
+        var result = await SaveResult(orderId, new ReservationResult(true, total, ""));
         await transaction.CommitAsync();
-        return new ReservationResult(true, total, "");
+        return result;
     }
 
     public async Task ReleaseStock(int orderId)
@@ -65,6 +72,19 @@ public class StockService
         _dbContext.Reservations.RemoveRange(reservations);
         await _dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
+    }
+    private async Task<ReservationResult> SaveResult(int orderId, ReservationResult result)
+    {
+        _dbContext.HandledOrders.Add(new HandledOrder
+        {
+            OrderId = orderId,
+            IsReserved = result.IsReserved,
+            Total = result.Total,
+            Reason = result.Reason
+        });
+        await _dbContext.SaveChangesAsync();
+
+        return result;
     }
 
     private async Task<string> GetRejectionReason(int productId)
