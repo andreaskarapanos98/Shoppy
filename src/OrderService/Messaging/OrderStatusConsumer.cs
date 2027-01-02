@@ -16,12 +16,14 @@ public class OrderStatusConsumer : BackgroundService
     private readonly IConnection _connection;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly EventPublisher _eventPublisher;
+    private readonly ILogger<OrderStatusConsumer> _logger;
 
-    public OrderStatusConsumer(IConnection connection, IServiceScopeFactory scopeFactory, EventPublisher eventPublisher)
+    public OrderStatusConsumer(IConnection connection, IServiceScopeFactory scopeFactory, EventPublisher eventPublisher, ILogger<OrderStatusConsumer> logger)
     {
         _connection = connection;
         _scopeFactory = scopeFactory;
         _eventPublisher = eventPublisher;
+        _logger = logger;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -65,10 +67,23 @@ public class OrderStatusConsumer : BackgroundService
         var dbContext = scope.ServiceProvider.GetRequiredService<OrderDbContext>();
 
         var order = await dbContext.Orders.SingleAsync(o => o.Id == orderId);
+
+        if (IsFinal(order.Status) && order.Status != newStatus)
+        {
+            _logger.LogInformation(
+                "Order {OrderId} is already {Status}, ignoring {NewStatus}", order.Id, order.Status, newStatus);
+            return;
+        }
+
         order.Status = newStatus;
         await dbContext.SaveChangesAsync();
 
         await _eventPublisher.Publish(new OrderStatusChanged(
             Guid.NewGuid(), order.Id, order.CustomerEmail, order.Status.ToString()));
+    }
+
+    private static bool IsFinal(OrderStatus status)
+    {
+        return status is OrderStatus.Confirmed or OrderStatus.Rejected or OrderStatus.Cancelled;
     }
 }
