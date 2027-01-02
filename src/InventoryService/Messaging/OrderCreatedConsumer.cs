@@ -3,6 +3,7 @@ using InventoryService.Events;
 using InventoryService.Services;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
+using Shoppy.Messaging;
 
 namespace InventoryService.Messaging;
 

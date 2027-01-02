@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using InventoryService.Messaging;
 using InventoryService.Services;
 using RabbitMQ.Client;
+using Shoppy.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 

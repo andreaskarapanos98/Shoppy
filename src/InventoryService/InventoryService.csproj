@@ -17,4 +17,8 @@
     <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Shoppy.Messaging\Shoppy.Messaging.csproj" />
+  </ItemGroup>
+
 </Project>

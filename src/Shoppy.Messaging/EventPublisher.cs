@@ -1,7 +1,7 @@
 using System.Text.Json;
 using RabbitMQ.Client;
 
-namespace InventoryService.Messaging;
+namespace Shoppy.Messaging;
 
 public class EventPublisher
 {
