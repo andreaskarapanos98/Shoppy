@@ -5,6 +5,7 @@ using OrderService.Models;
 using OrderService.Requests;
 using OrderService.Events;
 using Shoppy.Messaging;
+using System.Text.Json;
 
 namespace OrderService.Controllers;
 
@@ -49,13 +50,26 @@ public class OrdersController : ControllerBase
                 .ToList()
         };
 
+                await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+
         _dbContext.Orders.Add(order);
         await _dbContext.SaveChangesAsync();
 
         var items = order.Items
             .Select(i => new OrderCreatedItem(i.ProductId, i.Quantity))
             .ToList();
-        await _eventPublisher.Publish(new OrderCreated(Guid.NewGuid(), order.Id, items));
+        var orderCreated = new OrderCreated(Guid.NewGuid(), order.Id, items);
+
+        _dbContext.OutboxMessages.Add(new OutboxMessage
+        {
+            EventName = nameof(OrderCreated),
+            Payload = JsonSerializer.Serialize(orderCreated)
+        });
+        await _dbContext.SaveChangesAsync();
+
+        await transaction.CommitAsync();
+
+        await _eventPublisher.Publish(orderCreated);
 
         return CreatedAtAction(nameof(GetOrder), new { id = order.Id }, order);
     }
